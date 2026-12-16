@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aurores">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Aurores boréales</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<style>
+:root{--bg:#0b1020;--card:#141b30;--txt:#e8f1ff;--muted:#8a9bb8;--g:#3ef2a0;--t:#2ed3d3;--v:#a66bff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 14px 40px}
+.wrap{max-width:560px;margin:0 auto;display:grid;gap:14px}
+.top{display:flex;justify-content:space-between;align-items:center;padding-top:10px;gap:8px}
+h1{font-size:22px;margin:0}
+h3{font-size:14px;margin:14px 0 6px;color:var(--muted);font-weight:600}
+.card{background:var(--card);border-radius:18px;padding:16px}
+.muted{color:var(--muted)}
+.small{font-size:13px;line-height:1.45}
+.hero{text-align:center;background:linear-gradient(160deg,#16294a,#1f1a3d)}
+.lvl{font-size:14px;letter-spacing:.6px;text-transform:uppercase;color:var(--t)}
+.big{font-size:58px;font-weight:700;background:linear-gradient(90deg,var(--g),var(--t),var(--v));-webkit-background-clip:text;background-clip:text;color:transparent}
+.bar{height:10px;border-radius:6px;background:#0b1020;overflow:hidden;margin:10px 0}
+.bar i{display:block;height:100%;width:0;transition:width .4s}
+#map{height:300px;border-radius:18px;overflow:hidden}
+button{font:inherit;color:var(--txt);background:#1f2a48;border:0;border-radius:12px;padding:9px 12px;cursor:pointer}
+button.on{background:var(--t);color:#04121a}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+select{font:inherit;color:var(--txt);background:#1f2a48;border:0;border-radius:12px;padding:11px 10px;width:100%;appearance:auto}
+.row{display:flex;justify-content:space-between;font-size:14px;margin-top:6px;gap:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.m{background:#0f1730;border-radius:12px;padding:10px}
+.m b{display:block;font-size:19px;margin-bottom:2px}
+.m span{font-size:12px;color:var(--muted)}
+svg{width:100%;height:120px;display:block}
+.sci p{margin:8px 0;font-size:14px;line-height:1.45}
+.sci b{color:var(--t)}
+footer{color:var(--muted);font-size:12px;line-height:1.5;padding:4px 4px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="top">
+  <div><h1 id="ttl"></h1><p class="muted small" id="loc"></p></div>
+  <div style="display:flex;gap:6px"><button id="locBtn"></button><button id="langBtn"></button></div>
+</div>
+
+<section class="card hero">
+  <div class="lvl" id="lvl">…</div>
+  <div class="big" id="prob">—</div>
+  <div class="bar"><i id="bar"></i></div>
+  <p class="muted small" id="est"></p>
+</section>
+
+<div id="map"></div>
+
+<section class="card">
+  <div class="pick">
+    <select id="dateSel" aria-label="Date"></select>
+    <select id="timeSel" aria-label="Heure"></select>
+  </div>
+  <div class="row"><span id="slotLbl"></span><span class="muted" id="slotInfo"></span></div>
+  <div class="grid" id="metrics"></div>
+</section>
+
+<section class="card">
+  <h3 id="hProb"></h3>
+  <svg id="chProb" viewBox="0 0 480 120" preserveAspectRatio="none"></svg>
+  <h3 id="hCloud"></h3>
+  <svg id="chCloud" viewBox="0 0 480 120" preserveAspectRatio="none"></svg>
+</section>
+
+<section class="card sci" id="sci"></section>
+
+<section class="card">
+  <button id="alertBtn"></button>
+  <p class="muted small" id="status"></p>
+</section>
+
+<footer id="foot"></footer>
+</div>
+
+<script>
+const T={
+fr:{ttl:'Aurores boréales',locate:'Ma position',alerts:'Activer les alertes',alertsOn:'Alertes activées',
+ alertsDenied:'Alertes refusées dans les réglages de l\'iPhone.',
+ alertsNo:'Notifications indisponibles : ajoute l\'app à l\'écran d\'accueil (iOS 16.4 ou plus).',
+ lvl:['Défavorable','Conditions moyennes','Favorable','Très favorable'],
+ chances:'Chances estimées',sky:'Ciel couvert',dark:'Obscurité',pres:'Activité aurorale',
+ darkN:['Nuit','Crépuscule','Jour'],today:'Aujourd\'hui',tomorrow:'Demain',
+ kpT:'Indice Kp',spT:'Vent solaire',deT:'Densité',bzT:'Bz',
+ sciT:'Ce qui fait danser les aurores',
+ kpE:'<b>Indice Kp</b> : mesure de l\'agitation magnétique de la Terre, de 0 (calme) à 9 (tempête). Plus il monte, plus les aurores descendent vers le sud.',
+ spE:'<b>Vent solaire</b> : flux de particules émis par le Soleil. Plus il va vite, plus il secoue la magnétosphère.',
+ deE:'<b>Densité</b> : nombre de particules par cm³. Plus elle est élevée, plus l\'impact est fort.',
+ bzE:'<b>Bz</b> : orientation du champ magnétique transporté par le vent solaire. Une valeur négative (vers le sud) favorise les aurores.',
+ est:'Estimation, jamais une garantie. Une forte activité ne signifie pas une bonne visibilité : un ciel couvert réduit fortement les chances.',
+ pNote:'Pour les créneaux futurs, l\'activité aurorale actuelle est maintenue : hypothèse simplifiée, à valider.',
+ noData:'Données indisponibles',loading:'Chargement des données…',
+ noGeo:'Position non disponible : Rovaniemi est utilisée. Touche la carte pour choisir un point.',
+ src:'Sources : NOAA SWPC (aurores, Kp, vent solaire) et Open-Meteo (nuages).',
+ limits:'Non inclus dans cette version : couche nuageuse sur la carte, prévisions d\'aurores par créneau, alertes en arrière-plan.',
+ upd:'Chargé à',alertT:'Aurores : conditions favorables',hTP:'Chances par créneau',hTC:'Ciel couvert par créneau',
+ slotH:'h', ph:'Pas de données de nuages'},
+en:{ttl:'Northern lights',locate:'My location',alerts:'Enable alerts',alertsOn:'Alerts enabled',
+ alertsDenied:'Alerts denied in iPhone settings.',
+ alertsNo:'Notifications unavailable: add the app to the Home Screen (iOS 16.4 or later).',
+ lvl:['Unfavourable','Average conditions','Favourable','Very favourable'],
+ chances:'Estimated chances',sky:'Cloud cover',dark:'Darkness',pres:'Aurora activity',
+ darkN:['Night','Twilight','Daylight'],today:'Today',tomorrow:'Tomorrow',
+ kpT:'Kp index',spT:'Solar wind',deT:'Density',bzT:'Bz',
+ sciT:'What makes the aurora dance',
+ kpE:'<b>Kp index</b>: measure of Earth\'s magnetic agitation, from 0 (calm) to 9 (storm). The higher it goes, the further south the aurora moves.',
+ spE:'<b>Solar wind</b>: stream of particles from the Sun. The faster it blows, the more it shakes the magnetosphere.',
+ deE:'<b>Density</b>: number of particles per cm³. The higher it is, the stronger the impact.',
+ bzE:'<b>Bz</b>: direction of the magnetic field carried by the solar wind. A negative value (southward) favours aurora.',
+ est:'Estimate, never a guarantee. High activity does not mean good visibility: cloud cover greatly reduces the chances.',
+ pNote:'For future slots, current aurora activity is kept: a simplified assumption to validate.',
+ noData:'Data unavailable',loading:'Loading data…',
+ noGeo:'Location unavailable: Rovaniemi is used. Tap the map to choose a point.',
+ src:'Sources: NOAA SWPC (aurora, Kp, solar wind) and Open-Meteo (clouds).',
+ limits:'Not included in this version: cloud layer on the map, aurora forecast per slot, background alerts.',
+ upd:'Loaded at',alertT:'Aurora: favourable conditions',hTP:'Chances per slot',hTC:'Cloud cover per slot',
+ slotH:'h', ph:'No cloud data'}
+};
+
+const NOAA='https://services.swpc.noaa.gov/';
+const S={lang:'fr',lat:66.50,lon:25.73,ov:null,kp:null,speed:null,dens:null,bz:null,
+ hours:null,off:0,day:0,slot:0,presNow:null,lastAlert:0,inited:false,loadedAt:null};
+
+function t(k){return (T[S.lang]||T.fr)[k]??T.fr[k]??k;}
+function $(i){return document.getElementById(i);}
+function num(v,d=0){return (v==null||!isFinite(v))?'—':v.toFixed(d);}
+async function fj(u){try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw 0;return await r.json();}catch(e){return null;}}
+
+/* Position du Soleil (approximation standard) -> hauteur en degres */
+function sunElev(lat,lon,date){
+ const r=Math.PI/180, n=(date.getTime()-Date.UTC(2000,0,1,12))/864e5;
+ const L=(280.46+0.9856474*n)%360;
+ const g=((357.528+0.9856003*n)%360)*r;
+ const lam=(L+1.915*Math.sin(g)+0.020*Math.sin(2*g))*r;
+ const eps=(23.439-0.0000004*n)*r;
+ const ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam));
+ const dec=Math.asin(Math.sin(eps)*Math.sin(lam));
+ const gmst=(18.697374558+24.06570982441908*n)%24;
+ const ha=(gmst*15+lon)*r-ra;
+ return Math.asin(Math.sin(lat*r)*Math.sin(dec)+Math.cos(lat*r)*Math.cos(dec)*Math.cos(ha))/r;
+}
+
+function lastCol(tbl,name){
+ if(!Array.isArray(tbl)||tbl.length<2)return null;
+ const i=tbl[0].indexOf(name);
+ for(let k=tbl.length-1;k>0;k--){const v=parseFloat(tbl[k][i]);if(isFinite(v))return v;}
+ return null;
+}
+function lastKp(arr){
+ if(!Array.isArray(arr))return null;
+ for(let k=arr.length-1;k>=0;k--){const row=arr[k];
+  const v=parseFloat(row.Kp??row.kp??row[1]);if(isFinite(v))return v;}
+ return null;
+}
+
+async function loadNOAA(){
+ const [kpR,magR,plR,ovR]=await Promise.all([
+  fj(NOAA+'products/noaa-planetary-k-index.json'),
+  fj(NOAA+'products/solar-wind/mag-1-day.json'),
+  fj(NOAA+'products/solar-wind/plasma-1-day.json'),
+  fj(NOAA+'json/ovation_aurora_latest.json')]);
+ S.kp=lastKp(kpR);
+ S.bz=lastCol(magR,'bz_gsm');
+ S.speed=lastCol(plR,'speed');
+ S.dens=lastCol(plR,'density');
+ S.ov=ovR&&Array.isArray(ovR.coordinates)?ovR.coordinates:null;
+}
+
+async function loadCloud(){
+ const u=`https://api.open-meteo.com/v1/forecast?latitude=${S.lat}&longitude=${S.lon}&hourly=cloud_cover&forecast_days=5&timezone=auto`;
+ const r=await fj(u);
+ if(r&&r.hourly){S.hours=r.hourly;S.off=r.utc_offset_seconds||0;}else S.hours=null;
+}
+
+/* Probabilite de presence au point choisi (grille OVATION la plus proche) */
+function nearestProb(){
+ if(!S.ov)return null;
+ let best=null,bd=Infinity;const c=Math.cos(S.lat*Math.PI/180);
+ for(const p of S.ov){
+  const dl=((p[0]-S.lon+540)%360)-180;
+  const d=(p[1]-S.lat)**2+(dl*c)**2;
+  if(d<bd){bd=d;best=p[2];}
+ }
+ return best;
+}
+
+/* Modele simple et transparent : presence x (1 - nuages) x obscurite */
+function slotData(d,s){
+ if(!S.hours)return null;
+ const h=d*24+Math.floor(s/2);
+ const ts=S.hours.time[h];if(!ts)return null;
+ const cloud=S.hours.cloud_cover[h];
+ const utc=Date.parse(ts+':00Z')-S.off*1000+(s%2)*1800000;
+ const e=sunElev(S.lat,S.lon,new Date(utc));
+ const dk=e<-6?0:(e<0?1:2);
+ const df=[1,0.5,0][dk];
+ const prob=(S.presNow==null||cloud==null)?null:Math.max(0,Math.min(100,S.presNow*(1-cloud/100)*df));
+ const lvl=prob==null?-1:(prob<15?0:prob<35?1:prob<60?2:3);
+ return{cloud,dk,prob,lvl,time:ts.slice(11,13)+':'+(s%2?'30':'00'),date:ts.slice(0,10)};
+}
+
+const LVL_COL=['#64748b','#facc15','#2ed3d3','#3ef2a0'];
+function dayLabel(d){
+ if(d===0)return t('today');
+ if(d===1)return t('tomorrow');
+ const ts=S.hours&&S.hours.time[d*24];
+ return ts?ts.slice(8,10)+'.'+ts.slice(5,7):'J+'+d;
+}
+
+function bars(id,vals,max,colFn){
+ const el=$(id);const w=480,h=120,bw=w/48;
+ el.innerHTML=vals.map((v,i)=>{
+  if(v==null)return '';
+  const bh=Math.max(2,(v/max)*h);
+  return `<rect x="${(i*bw+1).toFixed(1)}" y="${(h-bh).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${colFn(v,i)}" opacity="${i===S.slot?1:0.55}"/>`;
+ }).join('');
+}
+
+function render(){
+ $('ttl').textContent=t('ttl');
+ $('locBtn').textContent=t('locate');
+ $('langBtn').textContent=S.lang==='fr'?'EN':'FR';
+ $('hProb').textContent=t('hTP');
+ $('hCloud').textContent=t('hTC');
+ $('alertBtn').textContent=('Notification' in window&&Notification.permission==='granted')?t('alertsOn'):t('alerts');
+ $('loc').textContent=S.lat.toFixed(2)+'°N, '+S.lon.toFixed(2)+'°E';
+
+ const days=S.hours?[0,1,2,3,4]:[0];
+ $('dateSel').innerHTML=days.map(d=>`<option value="${d}" ${d===S.day?'selected':''}>${dayLabel(d)}</option>`).join('');
+ const times=[];
+ for(let s=0;s<48;s++)times.push(`<option value="${s}" ${s===S.slot?'selected':''}>${String(Math.floor(s/2)).padStart(2,'0')}:${s%2?'30':'00'}</option>`);
+ $('timeSel').innerHTML=times.join('');
+
+ const c=slotData(S.day,S.slot);
+ const hh=c?c.time:'';
+ $('slotLbl').textContent=c?(c.date.slice(8,10)+'.'+c.date.slice(5,7)+' · '+hh):'';
+ $('slotInfo').textContent=S.day>1?'Fiabilité faible':'';
+
+ if(!c){
+  $('lvl').textContent=t('noData');
+  $('prob').textContent='—';
+  $('bar').style.width='0';
+  $('est').textContent=t('ph');
+ }else{
+  $('lvl').textContent=c.lvl>=0?t('lvl')[c.lvl]:t('noData');
+  $('prob').textContent=c.prob==null?'—':Math.round(c.prob)+' %';
+  $('bar').style.width=(c.prob==null?0:c.prob)+'%';
+  $('bar').style.background=c.lvl>=0?LVL_COL[c.lvl]:'#64748b';
+  $('est').textContent=t('est');
+ }
+
+ const m=[
+  [t('sky'),c?num(c.cloud)+' %':'—'],
+  [t('dark'),c?t('darkN')[c.dk]:'—'],
+  [t('pres'),S.presNow==null?'—':Math.round(S.presNow)+' %'],
+  [t('kpT'),num(S.kp,1)],
+  [t('spT'),S.speed==null?'—':Math.round(S.speed)+' km/s'],
+  [t('bzT'),S.bz==null?'—':num(S.bz,1)+' nT']
+ ];
+ $('metrics').innerHTML=m.map(x=>`<div class="m"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
+
+ const probs=[],clouds=[];
+ for(let s=0;s<48;s++){const q=slotData(S.day,s);probs.push(q?q.prob:null);clouds.push(q?q.cloud:null);}
+ bars('chProb',probs,100,(v,i)=>LVL_COL[v<15?0:v<35?1:v<60?2:3]);
+ bars('chCloud',clouds,100,v=>v<30?'#3ef2a0':(v<70?'#facc15':'#64748b'));
+
+ $('sci').innerHTML=`<h3>${t('sciT')}</h3>
+  <p>${t('kpE')}</p><p>${t('spE')}</p><p>${t('deE')}</p><p>${t('bzE')}</p>`;
+
+ $('foot').innerHTML=`${t('src')}<br>${t('limits')}<br>${t('pNote')}<br>${S.loadedAt?t('upd')+' '+S.loadedAt:''}`;
+ $('status').textContent=S.statusMsg||'';
+}
+
+function checkAlert(){
+ const c=slotData(0,S.slot);
+ if(!c||c.lvl<2)return;
+ if(Date.now()-S.lastAlert<3600e3)return;
+ if(!('Notification' in window)||Notification.permission!=='granted')return;
+ try{new Notification(t('alertT'),{body:Math.round(c.prob)+' % - '+c.time});S.lastAlert=Date.now();}catch(e){}
+}
+
+async function refresh(){
+ S.statusMsg=t('loading');render();
+ await Promise.all([loadNOAA(),loadCloud()]);
+ S.presNow=nearestProb();
+ if(!S.inited&&S.hours){
+  const now=new Date(Date.now()+S.off*1000);
+  S.slot=Math.min(47,now.getUTCHours()*2+(now.getUTCMinutes()>=30?1:0));
+  S.inited=true;
+ }
+ S.loadedAt=new Date().toLocaleTimeString(S.lang==='fr'?'fr-FR':'en-GB',{hour:'2-digit',minute:'2-digit'});
+ S.statusMsg=(S.kp==null&&S.ov==null)?t('noData'):'';
+ if(S.map){drawOv();if(S.marker)S.marker.setLatLng([S.lat,S.lon]);}
+ render();
+ checkAlert();
+}
+
+let map,ovLayer,marker,cv;
+function drawOv(){
+ if(!ovLayer||!S.ov)return;
+ ovLayer.clearLayers();
+ for(const p of S.ov){
+  if(p[2]<10)continue;
+  L.circleMarker([p[1],p[0]>180?p[0]-360:p[0]],{renderer:cv,radius:3,stroke:false,fillColor:'#3ef2a0',fillOpacity:Math.min(0.9,p[2]/100)}).addTo(ovLayer);
+ }
+}
+
+function initMap(){
+ map=L.map('map',{zoomControl:true}).setView([S.lat,S.lon],5);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+ cv=L.canvas();
+ ovLayer=L.layerGroup().addTo(map);
+ marker=L.marker([S.lat,S.lon]).addTo(map);
+ S.map=map;S.marker=marker;
+ map.on('click',e=>{S.lat=e.latlng.lat;S.lon=e.latlng.lng;S.inited=true;refresh();});
+}
+
+function locate(){
+ if(!navigator.geolocation){S.statusMsg=t('noGeo');render();return;}
+ navigator.geolocation.getCurrentPosition(p=>{
+  S.lat=p.coords.latitude;S.lon=p.coords.longitude;
+  map.setView([S.lat,S.lon],6);
+  refresh();
+ },()=>{S.statusMsg=t('noGeo');render();},{timeout:10000,maximumAge:600000});
+}
+
+$('dateSel').addEventListener('change',e=>{S.day=+e.target.value;render();});
+$('timeSel').addEventListener('change',e=>{S.slot=+e.target.value;render();});
+$('locBtn').onclick=locate;
+$('langBtn').onclick=()=>{S.lang=S.lang==='fr'?'en':'fr';try{localStorage.setItem('lang',S.lang);}catch(e){}document.documentElement.lang=S.lang;render();};
+$('alertBtn').onclick=()=>{
+ if(!('Notification' in window)){S.statusMsg=t('alertsNo');render();return;}
+ Notification.requestPermission().then(p=>{
+  S.statusMsg=p==='granted'?t('alertsOn'):t('alertsDenied');render();
+ });
+};
+
+try{const l=localStorage.getItem('lang');if(l==='en'||l==='fr')S.lang=l;document.documentElement.lang=S.lang;}catch(e){}
+initMap();
+refresh();
+setInterval(refresh,10*60*1000);
+</script>
+</body>
+</html>
